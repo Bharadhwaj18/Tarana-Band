@@ -17,6 +17,10 @@ export interface CatalogProduct {
   is_active: boolean;
   order_position: number;
   rigly_item_id: string;
+  /** Add-on settings (see lib/addons.ts) */
+  is_addon: boolean;
+  addon_max_per_item: number;
+  addon_only_with: string[] | null;
   /** Size label -> how many can be sold online, in Rigly's size order */
   size_stock: Record<string, number>;
   /** Size label -> Rigly variant id */
@@ -24,7 +28,7 @@ export interface CatalogProduct {
 }
 
 const PRODUCT_COLUMNS =
-  'id, name, description, image_url, image_urls, image_positions, price, external_link, is_active, order_position, rigly_item_id, size_stock';
+  'id, name, description, image_url, image_urls, image_positions, price, external_link, is_active, order_position, rigly_item_id, size_stock, is_addon, addon_max_per_item, addon_only_with';
 
 function sizesFrom(item: RiglyItem | undefined) {
   const size_stock: Record<string, number> = {};

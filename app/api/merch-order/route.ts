@@ -4,6 +4,7 @@ import { createRazorpayOrder, isRazorpayConfigured, razorpayKeyId, toPaise } fro
 import { isPageEnabled } from '@/lib/pageVisibility';
 import { reconcileStaleOrders } from '@/lib/merchOrders';
 import { getCatalog, type CatalogProduct } from '@/lib/merchCatalog';
+import { addonProblem } from '@/lib/addons';
 
 // Starts checkout: checks the cart against the database, saves the order as pending_payment
 // and creates a Razorpay order for it. The order is only confirmed after payment
@@ -110,11 +111,26 @@ export async function POST(request: NextRequest) {
 
       calculatedTotal += Number(product.price) * quantity;
       items.push({
-        product: { id: product.id, name: product.name, price: product.price, image_url: product.image_url },
+        product: {
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          // Products keep their photos in image_urls; the first one is the order's photo
+          image_url: product.image_urls?.find(Boolean) || product.image_url,
+          ...(product.is_addon ? { is_addon: true } : {}),
+        },
         size,
         quantity,
         variant_id: variantId,
       });
+    }
+
+    // Add-ons only go with a main product, within each add-on's limit (checked against our own settings, not the browser's)
+    const problem = addonProblem(
+      items.map((item) => ({ product: products.find((p) => p.id === item.product.id)!, size: item.size, quantity: item.quantity }))
+    );
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 400 });
     }
 
     if (Math.abs(calculatedTotal - totalAmount) > 0.01) {

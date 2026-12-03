@@ -15,8 +15,10 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 // One order, opened from the "View your order" button in an order email or from order number + email.
-export default async function OrderPage({ params, searchParams }: { params: { id: string }; searchParams: { t?: string } }) {
+export default async function OrderPage({ params, searchParams }: { params: { id: string }; searchParams: { t?: string; placed?: string } }) {
   const token = typeof searchParams.t === 'string' ? searchParams.t : '';
+  // Just paid: the shop sends the customer here with placed=1
+  const placedFlag = searchParams.placed === '1';
   let order: CustomerOrder | null = null;
   let failed = false;
   if (isValidOrderToken(params.id, token)) {
@@ -28,6 +30,8 @@ export default async function OrderPage({ params, searchParams }: { params: { id
     }
   }
 
+  const justPlaced = placedFlag && !!order && order.status !== 'cancelled';
+
   return (
     <main className="gp min-h-screen">
       <Navigation />
@@ -35,8 +39,14 @@ export default async function OrderPage({ params, searchParams }: { params: { id
       <section className="gp-container pt-12 sm:pt-14 pb-20 sm:pb-24">
         <p className="gp-mono text-sm uppercase mb-3">Tarana merch</p>
         <h1 className="gp-display text-[clamp(48px,9vw,128px)] leading-[0.86]">
-          Your order<span className="text-poster">.</span>
+          {order && justPlaced ? 'Thank you' : 'Your order'}<span className="text-poster">.</span>
         </h1>
+        {order && justPlaced && (
+          <p className="mt-5 text-lg max-w-[60ch]">
+            Your order is confirmed. A confirmation email is on its way to <strong>{order.email}</strong>. Keep it, or bookmark
+            this page: it always shows the latest on your order.
+          </p>
+        )}
 
         {order ? (
           <div className="mt-8 max-w-[820px]">

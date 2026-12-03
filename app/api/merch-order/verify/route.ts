@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { confirmPaidOrder } from '@/lib/merchOrders';
+import { orderPath } from '@/lib/orderAccess';
 
 // Called by the browser when the Razorpay pay window reports a result or is closed.
 // The server checks with Razorpay directly; the browser only says which order.
@@ -54,6 +55,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       state: 'COMPLETED',
       emailSent: result.emailSent,
+      // The customer's private order page, which the shop opens once payment is confirmed
+      orderUrl: (() => {
+        try {
+          return orderPath(order.id);
+        } catch {
+          return null;
+        }
+      })(),
       orderId: order.id,
       items: order.items,
       total: Number(order.total_amount),

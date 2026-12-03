@@ -2,8 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import ProductCard, { ONE_SIZE, stockFor, type Product } from './ProductCard';
 import FramedImage from './FramedImage';
+import AddonOffer from './AddonOffer';
+import { addonAllowance, addonCount, enforceAddonRules } from '@/lib/addons';
 import { supabase } from '@/lib/supabase';
 import { trackEvent } from '@/lib/analytics';
 
@@ -44,7 +47,7 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 type VerifyResult =
-  | { state: 'COMPLETED'; orderId: string; items: CartItem[]; total: number; email: string; emailSent: boolean }
+  | { state: 'COMPLETED'; orderId: string; items: CartItem[]; total: number; email: string; emailSent: boolean; orderUrl?: string | null }
   | { state: 'PENDING' | 'FAILED' | 'ERROR'; error: string };
 
 // Asks our server to check the payment with Razorpay
@@ -196,6 +199,7 @@ export default function MerchStore() {
   const [toast, setToast] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -274,6 +278,17 @@ export default function MerchStore() {
         value: local?.total ?? verified.total,
         items: local?.analyticsItems,
       });
+      // Paid: open the full order summary (items, totals, address, status) on its own page
+      if (verified.orderUrl) {
+        if (local) {
+          setCart([]);
+          setFormData(EMPTY_FORM);
+          setTouched({});
+        }
+        setIsCartOpen(false);
+        router.push(`${verified.orderUrl}&placed=1`);
+        return;
+      }
       setConfirmed({
         orderId,
         items: local?.items ?? verified.items,
@@ -327,6 +342,10 @@ export default function MerchStore() {
     };
   }, [isCartOpen, submitting]);
 
+  // Add-ons (posters, badges) aren't sold on their own: they're offered in the bag once a main product is in it
+  const mainProducts = products.filter((p) => !p.is_addon);
+  const addonProducts = products.filter((p) => p.is_addon);
+
   const totalAmount = useMemo(() => cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0), [cart]);
   const totalItems = useMemo(() => cart.reduce((sum, item) => sum + item.quantity, 0), [cart]);
   const errors = validate(formData);
@@ -338,10 +357,26 @@ export default function MerchStore() {
     toastTimer.current = setTimeout(() => setToast(''), 2800);
   };
 
+  // An add-on can't outnumber its main items: if a main item is removed, its add-ons are trimmed to match
+  useEffect(() => {
+    const trimmed = enforceAddonRules(cart);
+    if (trimmed !== cart) {
+      setCart(trimmed);
+      showToast('Add-ons go with a main product, so your bag was updated.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart]);
+
   // Latest stock for a bag item, so the + button stops at what's actually available
   const maxFor = (item: CartItem) => {
     const latest = products.find((p) => p.id === item.product.id) || item.product;
     return stockFor(latest, item.size);
+  };
+
+  // How many more of an add-on the bag allows
+  const addonRoomFor = (item: CartItem) => {
+    const latest = products.find((p) => p.id === item.product.id) || item.product;
+    return addonAllowance(latest, cart) - addonCount(item.product.id, cart);
   };
 
   const addToCart = (product: Product, size: string) => {
@@ -541,7 +576,7 @@ export default function MerchStore() {
       <section className="gp-container pb-20 sm:pb-24">
         <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
           <p className="gp-mono text-sm uppercase">
-            {loading ? 'Loading the drop…' : `${products.length} ${products.length === 1 ? 'item' : 'items'} in the drop`}
+            {loading ? 'Loading the drop…' : `${mainProducts.length} ${mainProducts.length === 1 ? 'item' : 'items'} in the drop`}
           </p>
           <button type="button" onClick={openBag} className="gp-btn gp-btn-ink">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
@@ -571,9 +606,9 @@ export default function MerchStore() {
               <div key={i} className="border-[3px] border-ink bg-white h-[640px] animate-pulse" />
             ))}
           </div>
-        ) : products.length > 0 ? (
+        ) : mainProducts.length > 0 ? (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-10 items-stretch">
-            {products.map((product, index) => (
+            {mainProducts.map((product, index) => (
               <ProductCard
                 key={product.id}
                 product={product}
@@ -702,7 +737,11 @@ export default function MerchStore() {
                       <ul>
                         {cart.map((item, index) => {
                           const max = maxFor(item);
-                          const atMax = max !== null && item.quantity >= max;
+                          const outOfStock = max !== null && item.quantity >= max;
+                          // An add-on can't outnumber its main items
+                          const addonRoom = item.product.is_addon ? addonRoomFor(item) : null;
+                          const atAddonLimit = addonRoom !== null && addonRoom <= 0;
+                          const atMax = outOfStock || atAddonLimit;
                           const image = item.product.image_urls?.[0] || item.product.image_url;
                           return (
                             <li
@@ -721,9 +760,15 @@ export default function MerchStore() {
                               <div className="flex-[1_1_160px] min-w-0">
                                 <p className="font-poster uppercase text-xl leading-tight">{item.product.name}</p>
                                 <p className="gp-mono text-sm mt-1">
-                                  {item.size !== ONE_SIZE ? `Size ${item.size} · ` : ''}₹{item.product.price.toFixed(0)}
+                                  {item.size !== ONE_SIZE ? `Size ${item.size} · ` : ''}
+                                  {item.product.is_addon && Number(item.product.price) === 0 ? 'Free' : `₹${item.product.price.toFixed(0)}`}
+                                  {item.product.is_addon ? ' · add-on' : ''}
                                 </p>
-                                {atMax && <p className="gp-mono text-xs text-poster-dark mt-1">That&apos;s all we have in this size</p>}
+                                {atMax && (
+                                  <p className="gp-mono text-xs text-poster-dark mt-1">
+                                    {outOfStock ? "That's all we have in this size" : "That's the most this order allows"}
+                                  </p>
+                                )}
                               </div>
                               <div className="flex items-center border-2 border-ink">
                                 <button
@@ -741,7 +786,7 @@ export default function MerchStore() {
                                   type="button"
                                   onClick={() => updateQuantity(index, 1)}
                                   disabled={atMax}
-                                  aria-label={atMax ? 'No more in stock' : `One more ${item.product.name}`}
+                                  aria-label={atMax ? (outOfStock ? 'No more in stock' : 'No more allowed') : `One more ${item.product.name}`}
                                   className="w-11 h-11 bg-white text-xl font-bold disabled:opacity-30 disabled:cursor-not-allowed"
                                 >
                                   +
@@ -760,6 +805,34 @@ export default function MerchStore() {
                       </ul>
                     )}
                   </section>
+
+                  {(() => {
+                    // Add-ons still available for what's in the bag: room under their limit and something left in stock
+                    const offers = addonProducts.filter((a) => {
+                      if (addonAllowance(a, cart) - addonCount(a.id, cart) <= 0) return false;
+                      const stock = a.size_stock;
+                      if (!stock || Object.keys(stock).length === 0) return true;
+                      const bag = bagCountFor(a.id);
+                      return Object.keys(stock).some((size) => (stock[size] ?? 0) > (bag[size] || 0));
+                    });
+                    if (cart.length === 0 || offers.length === 0) return null;
+                    return (
+                      <section className="border-[3px] border-ink bg-white" aria-label="Add-ons">
+                        <h2 className="px-5 py-4 border-b-[3px] border-ink font-poster uppercase text-2xl">Add to your order</h2>
+                        <ul>
+                          {offers.map((addon) => (
+                            <AddonOffer
+                              key={addon.id}
+                              addon={addon}
+                              inBag={bagCountFor(addon.id)}
+                              room={addonAllowance(addon, cart) - addonCount(addon.id, cart)}
+                              onAdd={addToCart}
+                            />
+                          ))}
+                        </ul>
+                      </section>
+                    );
+                  })()}
 
                   {cart.length > 0 && (
                     <section className="border-[3px] border-ink bg-white">

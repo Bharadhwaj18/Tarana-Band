@@ -19,6 +19,10 @@ export interface Product {
   is_active: boolean;
   order_position: number;
   size_stock?: SizeStock | null;
+  /** An add-on (poster, badge) can't be bought on its own: it goes with a main product */
+  is_addon?: boolean | null;
+  addon_max_per_item?: number | null;
+  addon_only_with?: string[] | null;
 }
 
 export const SIZE_OPTIONS = ['S', 'M', 'L', 'XL', 'XXL'];

@@ -48,6 +48,10 @@ interface Product {
   size_stock?: SizeStock | null;
   /** The Rigly item this product sells: sizes and stock come from there */
   rigly_item_id?: string | null;
+  /** An add-on (poster, badge) can't be bought on its own: it goes with a main product */
+  is_addon?: boolean | null;
+  addon_max_per_item?: number | null;
+  addon_only_with?: string[] | null;
 }
 
 const EMPTY_PRODUCT: Partial<Product> = {
@@ -64,6 +68,9 @@ const EMPTY_PRODUCT: Partial<Product> = {
   storage_paths: [],
   size_stock: {},
   rigly_item_id: null,
+  is_addon: false,
+  addon_max_per_item: 1,
+  addon_only_with: null,
 };
 
 export default function AdminMerchPage() {
@@ -297,6 +304,10 @@ export default function AdminMerchPage() {
         ...withoutStock,
         order_position: editingId ? formData.order_position ?? 0 : lastPosition + 1,
         rigly_item_id: formData.rigly_item_id || null,
+        // Add-on settings only apply to add-ons
+        is_addon: !!formData.is_addon,
+        addon_max_per_item: formData.is_addon ? Math.max(1, Math.floor(Number(formData.addon_max_per_item) || 1)) : 1,
+        addon_only_with: formData.is_addon && formData.addon_only_with?.length ? formData.addon_only_with : null,
         image_urls: formData.image_urls?.filter(url => url) || null,
         image_positions: formData.image_positions?.length ? formData.image_positions : null,
         storage_paths: formData.storage_paths?.filter(path => path) || null,
@@ -415,6 +426,12 @@ export default function AdminMerchPage() {
                     )}
                     <div className="min-w-0">
                       <h3 className="font-semibold text-gray-300">{product.name}</h3>
+                      {product.is_addon && (
+                        <span className="inline-block mt-1 mr-1 text-xs px-2 py-0.5 rounded bg-gold/20 text-gold">
+                          Add-on · up to {product.addon_max_per_item || 1} per item
+                          {product.addon_only_with?.length ? ` · only with ${product.addon_only_with.map((id) => products.find((p) => p.id === id)?.name || 'a removed product').join(', ')}` : ''}
+                        </span>
+                      )}
                       {!product.is_active && (
                         <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-gray-600 text-gray-300">Inactive: hidden from the shop</span>
                       )}
@@ -657,6 +674,74 @@ export default function AdminMerchPage() {
                   </div>
                 );
               })()}
+            </div>
+            <div className="border-2 border-gray-600 rounded-lg p-4 space-y-4">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="is_addon" checked={!!formData.is_addon} onChange={handleInputChange} className="w-4 h-4 mt-1" />
+                <span>
+                  <span className="block text-sm font-semibold text-gray-300">This is an add-on (poster, badge…)</span>
+                  <span className="block text-xs text-gray-400 mt-1">
+                    It can&apos;t be bought on its own. Customers add it in their bag once a main product is in it. The price above is what the add-on costs; set ₹0 to give it away free.
+                  </span>
+                </span>
+              </label>
+              {formData.is_addon && (
+                <>
+                  <div>
+                    <label htmlFor="addon_max_per_item" className="block text-sm font-semibold text-gray-300 mb-2">Most per main item</label>
+                    <input
+                      id="addon_max_per_item"
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={formData.addon_max_per_item ?? 1}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, addon_max_per_item: Math.max(1, parseInt(e.target.value) || 1) }))}
+                      className="w-32 px-4 py-2 bg-gray-700 border-2 border-gray-600 text-white rounded-lg focus:border-gold focus:outline-none"
+                    />
+                    <p className="text-xs text-gray-400 mt-2">
+                      1 means one of these per main item in the bag (2 tees = up to 2). Raise it to give more away.
+                    </p>
+                  </div>
+                  <fieldset>
+                    <legend className="block text-sm font-semibold text-gray-300 mb-2">Offered with</legend>
+                    {(() => {
+                      const mains = products.filter((p) => !p.is_addon && p.id !== editingId);
+                      const chosen = formData.addon_only_with || [];
+                      return (
+                        <>
+                          <div className="space-y-2">
+                            {mains.map((main) => (
+                              <label key={main.id} className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={chosen.includes(main.id)}
+                                  onChange={(e) =>
+                                    setFormData((prev) => {
+                                      const current = prev.addon_only_with || [];
+                                      return {
+                                        ...prev,
+                                        addon_only_with: e.target.checked ? [...current, main.id] : current.filter((id) => id !== main.id),
+                                      };
+                                    })
+                                  }
+                                  className="w-4 h-4"
+                                />
+                                {main.name}
+                              </label>
+                            ))}
+                            {mains.length === 0 && <p className="text-xs text-gray-400">No main products yet.</p>}
+                          </div>
+                          <p className="text-xs text-gray-400 mt-2">
+                            {chosen.length === 0
+                              ? 'None ticked: offered with every main product.'
+                              : 'Only offered when one of the ticked products is in the bag.'}
+                          </p>
+                        </>
+                      );
+                    })()}
+                  </fieldset>
+                </>
+              )}
             </div>
             <label className="flex items-center gap-2">
               <input type="checkbox" name="is_active" checked={formData.is_active || false} onChange={handleInputChange} className="w-4 h-4" />

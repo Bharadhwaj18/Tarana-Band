@@ -74,7 +74,8 @@ export default function AdminHomepagePage() {
       const { data } = await supabase
         .from('gallery_photos')
         .select('id, title, image_url')
-        .order('order_position', { ascending: true });
+        .order('order_position', { ascending: true })
+        .order('created_at', { ascending: true });
 
       if (data) {
         setGalleryPhotos(data);

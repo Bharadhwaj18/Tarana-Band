@@ -56,7 +56,7 @@ async function getPageData() {
 
     const [{ data, error }, { data: photos }] = await Promise.all([
       supabase.from('tours').select('*').neq('status', 'cancelled').order('date', { ascending: true }),
-      supabase.from('gallery_photos').select('image_url').limit(3),
+      supabase.from('gallery_photos').select('image_url').order('order_position', { ascending: true }).order('created_at', { ascending: true }).limit(3),
     ]);
 
     if (error) {

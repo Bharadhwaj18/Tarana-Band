@@ -39,7 +39,7 @@ function rupees(amount: number) {
 }
 
 interface OrderItem {
-  product?: { name?: string; price?: number };
+  product?: { name?: string; price?: number; is_addon?: boolean };
   size?: string;
   quantity?: number;
 }
@@ -77,7 +77,7 @@ function receipt(order: OrderLike, extraLines: string[] = []) {
         <tr>
           <td style="padding:6px 0;font-family:${MONO};font-size:14px;color:${INK};">${item.quantity || 1} × ${itemLabel(item)}</td>
           <td align="right" style="padding:6px 0;font-family:${MONO};font-size:14px;color:${INK};white-space:nowrap;">${
-            item.product?.price ? rupees(Number(item.product.price) * (item.quantity || 1)) : ''
+            item.product?.price ? rupees(Number(item.product.price) * (item.quantity || 1)) : item.product?.is_addon ? 'Free' : ''
           }</td>
         </tr>`
     )

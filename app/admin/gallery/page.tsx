@@ -4,6 +4,19 @@ import { useState, useEffect } from 'react';
 import AdminLayout from '@/components/AdminLayout';
 import { createClient } from '@supabase/supabase-js';
 import { uploadImageToSupabase, deleteImageFromSupabase } from '@/lib/imageUtils';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+import SortablePhoto from '@/components/SortablePhoto';
+import OrderSaveStatus, { type OrderStatus } from '@/components/OrderSaveStatus';
+import { saveOrder } from '@/lib/saveOrder';
 
 interface GalleryPhoto {
   id: string;
@@ -21,6 +34,12 @@ export default function AdminGalleryPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState('');
+  const [orderStatus, setOrderStatus] = useState<OrderStatus>('');
+  const sensors = useSensors(
+    // A small movement first, so a plain click on a tile still works
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
 
   useEffect(() => {
     fetchPhotos();
@@ -40,7 +59,8 @@ export default function AdminGalleryPage() {
     const { data, error } = await supabase
       .from('gallery_photos')
       .select('*')
-      .order('order_position', { ascending: true });
+      .order('order_position', { ascending: true })
+      .order('created_at', { ascending: true });
 
     if (error) {
       console.error('Error fetching photos:', error);
@@ -81,7 +101,8 @@ export default function AdminGalleryPage() {
     );
 
     try {
-      const uploadPromises = Array.from(files).map(async (file) => {
+      const lastPosition = photos.reduce((max, p) => Math.max(max, p.order_position || 0), -1);
+      const uploadPromises = Array.from(files).map(async (file, fileIndex) => {
         // Upload to Supabase Storage (with compression)
         const uploadResult = await uploadImageToSupabase(supabase, file, 'gallery');
 
@@ -96,7 +117,7 @@ export default function AdminGalleryPage() {
             title: file.name.split('.')[0],
             image_url: uploadResult.url,
             storage_path: uploadResult.path,
-            order_position: photos.length
+            order_position: lastPosition + 1 + fileIndex
           });
 
         if (error) throw error;
@@ -115,6 +136,31 @@ export default function AdminGalleryPage() {
     }
 
     setUploading(false);
+  };
+
+  // Dropping a photo in a new spot saves the new order straight away
+  const handleDragEnd = async (event: DragEndEvent) => {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return;
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const from = photos.findIndex((p) => p.id === active.id);
+    const to = photos.findIndex((p) => p.id === over.id);
+    if (from === -1 || to === -1) return;
+
+    const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    const previous = photos;
+    const reordered = arrayMove(photos, from, to).map((p, index) => ({ ...p, order_position: index }));
+    setPhotos(reordered);
+    setOrderStatus('saving');
+    try {
+      await saveOrder(supabase, 'gallery_photos', reordered, previous);
+      setOrderStatus('saved');
+      setTimeout(() => setOrderStatus(''), 2500);
+    } catch (error) {
+      console.error('Error saving order:', error);
+      setPhotos(previous);
+      setOrderStatus('error');
+    }
   };
 
   const handleDelete = async (photo: GalleryPhoto) => {
@@ -246,30 +292,41 @@ export default function AdminGalleryPage() {
         </div>
 
         {/* Photos Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {photos.map((photo) => (
-            <div
-              key={photo.id}
-              className="bg-gray-800 rounded-lg overflow-hidden shadow-lg hover:shadow-gold/20 transition-shadow"
-            >
-              <div className="aspect-square relative bg-gray-900">
-                <img
-                  src={photo.image_url}
-                  alt={photo.title || 'Gallery photo'}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="p-4">
-                <button
-                  onClick={() => handleDelete(photo)}
-                  className="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg font-semibold"
-                >
-                  Delete Photo
-                </button>
-              </div>
+        {photos.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <p className="text-sm text-gray-400">
+              {photos.length > 1
+                ? 'Drag a photo by the handle in its corner to change the order. The About and Tours pages show the first photos in this order.'
+                : ''}
+            </p>
+            <OrderSaveStatus status={orderStatus} />
+          </div>
+        )}
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={photos.map((p) => p.id)} strategy={rectSortingStrategy}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              {photos.map((photo, index) => (
+                <SortablePhoto key={photo.id} id={photo.id} position={index + 1} sortable={photos.length > 1}>
+                  <div className="aspect-square relative bg-gray-900">
+                    <img
+                      src={photo.image_url}
+                      alt={photo.title || 'Gallery photo'}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="p-4">
+                    <button
+                      onClick={() => handleDelete(photo)}
+                      className="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg font-semibold"
+                    >
+                      Delete Photo
+                    </button>
+                  </div>
+                </SortablePhoto>
+              ))}
             </div>
-          ))}
-        </div>
+          </SortableContext>
+        </DndContext>
 
         {photos.length === 0 && (
           <div className="text-center py-12 bg-gray-800 rounded-lg">
