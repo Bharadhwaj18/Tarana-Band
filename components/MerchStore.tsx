@@ -866,6 +866,11 @@ export default function MerchStore() {
                           {field('state', 'State', { autoComplete: 'address-level1' })}
                           {field('pincode', 'Pincode', { inputMode: 'numeric', autoComplete: 'postal-code', maxLength: 6 })}
                         </div>
+                        <div className="sm:col-span-2">
+                          <p className="gp-mono text-[13px] uppercase font-bold">Country</p>
+                          <p className="mt-1 text-[17px]">India</p>
+                          <p className="gp-mono text-[13px] mt-1">We currently ship within India only.</p>
+                        </div>
                         <p className="sm:col-span-2 gp-mono text-[13px]">
                           {checkoutConfig.disclaimer || DEFAULT_DISCLAIMER}
                         </p>
@@ -926,6 +931,8 @@ export default function MerchStore() {
                     Opens Razorpay securely
                     <br />
                     UPI · Cards · Netbanking · Wallets
+                    <br />
+                    Ships within India only
                   </p>
                   <p className="mt-3 text-xs leading-relaxed text-center text-muted">
                     By paying you agree to our{' '}

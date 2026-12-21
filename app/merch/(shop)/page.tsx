@@ -22,6 +22,7 @@ export default function MerchPage() {
           <p className="text-[17px] leading-relaxed">
             Limited runs. Every rupee goes into touring and recording. Pay by UPI, card, netbanking or wallet.
           </p>
+          <p className="gp-mono text-sm uppercase font-bold mt-3">We currently ship across India only.</p>
           <Link href="/merch/orders" className="gp-mono text-sm uppercase font-bold underline decoration-poster underline-offset-4 mt-4 inline-block">
             Already ordered? Track your order →
           </Link>
@@ -45,7 +46,7 @@ export default function MerchPage() {
         </div>
       </section>
 
-      <Ticker words={['Secure checkout via Razorpay', 'UPI', 'Cards', 'Netbanking', 'Wallets', 'Email updates on every order']} />
+      <Ticker words={['Shipping across India only', 'Secure checkout via Razorpay', 'UPI', 'Cards', 'Netbanking', 'Wallets', 'Email updates on every order']} />
 
       <Footer />
     </main>
