@@ -343,6 +343,72 @@ export function contactBandEmail(form: { name: string; email: string; phone?: st
           <tr><td style="padding:16px 18px;font-family:${BODY};font-size:16px;line-height:1.6;color:${INK};">${escapeHtml(form.message).replace(/\n/g, '<br>')}</td></tr>
         </table>`,
         paragraph('Hit reply to answer them directly.'),
+        paragraph("Sorry it didn't work out this time. If anything looks wrong, just reply to this email."),
+      ].join(''),
+    }),
+  };
+}
+
+/** An order the band took offline (in person, by message or by phone) and keeps in Rigly: there's no order page for it here */
+export interface OfflineOrder {
+  id: string;
+  customer_name: string;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  items: OrderItem[];
+  total_amount: number;
+  payment: 'paid' | 'unpaid' | 'giveaway';
+}
+
+function offlineOrderBody(order: OfflineOrder) {
+  // Giveaway numbers (TAR-GW-…) are shown whole; made-up ids are shortened like the shop's
+  const number = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(order.id) ? orderNumber(order.id) : `#${order.id}`;
+  if (order.payment === 'giveaway') {
+    return {
+      number,
+      items: details([['Order', escapeHtml(number)], ['Items', order.items.map((i) => `${i.quantity || 1} × ${itemLabel(i)}`).join('<br>')]]),
+    };
+  }
+  return { number, items: receipt({ id: order.id, items: order.items, total_amount: order.total_amount }, order.payment === 'unpaid' ? ['NOT PAID YET'] : []) };
+}
+
+export function offlineOrderShippedEmail(order: OfflineOrder, trackingNumber: string | null) {
+  const { number, items } = offlineOrderBody(order);
+  return {
+    subject: `Your Tarana order ${number} is on its way`,
+    html: shell({
+      preheader: trackingNumber ? `Shipped! Tracking number ${trackingNumber}.` : 'Your Tarana merch has been shipped.',
+      eyebrow: order.payment === 'giveaway' ? 'Giveaway shipped' : 'Order shipped',
+      title: "It's on",
+      accent: 'its way.',
+      body: [
+        paragraph(`Hi ${escapeHtml(order.customer_name || 'there')}, good news: your Tarana merch has left the building.`),
+        trackingNumber ? callout('India Post tracking number', escapeHtml(trackingNumber)) : '',
+        items,
+        details([['Shipping to', addressHtml({ id: order.id, address_line1: order.address ?? '', city: order.city ?? '', state: order.state ?? '', pincode: order.pincode ?? '' })]]),
+        paragraph('Wear it loud, and tag us on Instagram when it arrives. We love seeing it out in the wild.'),
+      ].join(''),
+    }),
+  };
+}
+
+export function offlineOrderCancelledEmail(order: OfflineOrder, reason: string | null) {
+  const { number, items } = offlineOrderBody(order);
+  return {
+    subject: `Your Tarana order ${number} has been cancelled`,
+    html: shell({
+      preheader: 'Your Tarana merch order was cancelled.',
+      eyebrow: 'Order cancelled',
+      title: 'Order',
+      accent: 'cancelled.',
+      body: [
+        paragraph(
+          `Hi ${escapeHtml(order.customer_name || 'there')}, your merch order has been cancelled.${order.payment === 'paid' ? " We'll be in touch about returning your money." : ''}`
+        ),
+        reason ? details([['Reason', escapeHtml(reason)]]) : '',
+        items,
       ].join(''),
     }),
   };
