@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isRiglyRequest } from '@/lib/rigly';
 import { shipOrder } from '@/lib/merchFulfilment';
+import { knownCarrier } from '@/lib/carriers';
 
 const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
   }
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
-  const result = await shipOrder(supabase, orderId, { trackingNumber: tracking, carrier: 'India Post' });
+  const result = await shipOrder(supabase, orderId, { trackingNumber: tracking, carrier: knownCarrier(body?.carrier) });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   if (!result.riglySynced) {
     return NextResponse.json({ error: 'Shipped on the website and the customer was emailed, but Rigly could not be updated. Refresh in a minute.' }, { status: 502 });

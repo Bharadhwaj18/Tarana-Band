@@ -89,7 +89,7 @@ export default function AdminMerchPage() {
   const [checkoutQrUrl, setCheckoutQrUrl] = useState('');
   const [checkoutQrPath, setCheckoutQrPath] = useState('');
   const [checkoutDisclaimer, setCheckoutDisclaimer] = useState(
-    'Disclaimer: All merchandise orders are shipped via India Post.'
+    'Disclaimer: All merchandise orders are shipped via India Post or Delhivery.'
   );
   const router = useRouter();
 
@@ -133,7 +133,7 @@ export default function AdminMerchPage() {
         setCheckoutQrUrl(data.content.qr_code_url || '');
         setCheckoutQrPath(data.content.qr_code_path || '');
         setCheckoutDisclaimer(
-          data.content.disclaimer || 'Disclaimer: All merchandise orders are shipped via India Post.'
+          data.content.disclaimer || 'Disclaimer: All merchandise orders are shipped via India Post or Delhivery.'
         );
       }
     } catch (error) {

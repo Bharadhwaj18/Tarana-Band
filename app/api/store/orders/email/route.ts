@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isRiglyRequest } from '@/lib/rigly';
 import { sendEmail } from '@/lib/email';
 import { offlineOrderCancelledEmail, offlineOrderShippedEmail, type OfflineOrder } from '@/lib/emailTemplates';
+import { knownCarrier } from '@/lib/carriers';
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
     })),
   };
   const email = kind === 'shipped'
-    ? offlineOrderShippedEmail(order, text(body.tracking, 200) || null)
+    ? offlineOrderShippedEmail(order, text(body.tracking, 200) || null, knownCarrier(body.carrier))
     : offlineOrderCancelledEmail(order, text(body.reason, 1000) || null);
   return NextResponse.json({ ok: true, emailSent: await sendEmail({ to, ...email }) });
 }

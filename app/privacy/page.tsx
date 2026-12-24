@@ -64,7 +64,7 @@ export default function PrivacyPage() {
             <>
               <p>We don&apos;t sell or rent your information. We only share what&apos;s needed with:</p>
               <ul>
-                <li>India Post, to deliver your order (name, phone and address).</li>
+                <li>India Post or Delhivery, whichever delivers your order (name, phone and address).</li>
                 <li>Our payment partner, to take your payment.</li>
                 <li>The services that run the site: hosting, database, email delivery and Google Analytics.</li>
               </ul>

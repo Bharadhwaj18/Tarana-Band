@@ -3,6 +3,7 @@
 // and every font has a web-safe fallback (Gmail and Outlook don't load web fonts).
 
 import { SITE_URL } from './seo';
+import { trackingPage } from './carriers';
 import { HISTORY_LINK_VALID_FOR, orderViewUrl } from './orderAccess';
 
 const INK = '#141414';
@@ -234,7 +235,7 @@ export function orderConfirmedEmail(order: OrderLike, paymentId: string) {
         paragraph(`Hi ${name}, your payment went through and your order is confirmed. Every tee helps us play more shows and record more music.`),
         receipt(order, [`PAID VIA RAZORPAY · ${escapeHtml(paymentId)}`]),
         details([['Shipping to', addressHtml(order)]]),
-        paragraph(`We ship via India Post. You'll get another email with the tracking number as soon as it's on its way.`),
+        paragraph(`We ship with India Post or Delhivery. You'll get another email with the tracking number as soon as it's on its way.`),
         viewOrderButton(order),
         paragraph(`Keep this email: the button above opens your order any time to see where it is.`),
       ].join(''),
@@ -265,6 +266,12 @@ export function newOrderBandEmail(order: OrderLike, paymentId: string) {
   };
 }
 
+/** "Track your parcel" button to the courier's own tracking page (where they paste the number above) */
+function trackButton(carrier?: string | null) {
+  const url = trackingPage(carrier);
+  return url ? button('Track your parcel', url) : '';
+}
+
 export function orderShippedEmail(order: OrderLike, carrier?: string | null, trackingNumber?: string | null) {
   const name = escapeHtml(order.customer_name || 'there');
   const tracking = trackingNumber
@@ -284,10 +291,39 @@ export function orderShippedEmail(order: OrderLike, carrier?: string | null, tra
       body: [
         paragraph(`Hi ${name}, good news: your Tarana merch has left the building.`),
         tracking,
+        trackButton(carrier),
         receipt(order),
         details([['Shipping to', addressHtml(order)]]),
         viewOrderButton(order),
         paragraph('Wear it loud, and tag us on Instagram when it arrives. We love seeing it out in the wild.'),
+      ].join(''),
+    }),
+  };
+}
+
+/** For the giveaway winners, who didn't order through the shop: their prize merch has been shipped */
+export function giveawayShippedEmail(winner: {
+  name: string;
+  giveawayId: string;
+  design?: string | null;
+  size?: string | null;
+  address?: string | null;
+}) {
+  const rows: Array<[string, string]> = [['Giveaway ID', escapeHtml(winner.giveawayId)]];
+  if (winner.design) rows.push(['Item', `${escapeHtml(winner.design)} tee`]);
+  if (winner.size) rows.push(['Size', escapeHtml(winner.size)]);
+  if (winner.address) rows.push(['Shipping to', escapeHtml(winner.address)]);
+  return {
+    subject: 'Your Tarana merch has been shipped',
+    html: shell({
+      preheader: 'Your Tarana giveaway merch is on its way. Thank you for your patience.',
+      eyebrow: 'Giveaway shipped',
+      title: 'Your merch is',
+      accent: 'on its way.',
+      body: [
+        paragraph(`Hi ${escapeHtml(winner.name || 'there')}, your Tarana giveaway merch has been shipped.`),
+        details(rows),
+        paragraph('Thank you so much for your patience. Wear it loud, and tag us on Instagram when it arrives. We love seeing it out in the wild.'),
       ].join(''),
     }),
   };
@@ -321,34 +357,6 @@ export function orderCancelledEmail(order: OrderLike, reason: string | null, ref
   };
 }
 
-export function contactBandEmail(form: { name: string; email: string; phone?: string; message: string }) {
-  const rows: Array<[string, string]> = [
-    ['Name', escapeHtml(form.name)],
-    ['Email', `<a href="mailto:${escapeHtml(form.email)}" style="color:${INK};">${escapeHtml(form.email)}</a>`],
-  ];
-  if (form.phone) {
-    rows.push(['Phone', `<a href="tel:${escapeHtml(form.phone)}" style="color:${INK};">${escapeHtml(form.phone)}</a>`]);
-  }
-  return {
-    subject: `New message from ${form.name} · taranaband.in`,
-    html: shell({
-      forBand: true,
-      preheader: form.message.slice(0, 120),
-      eyebrow: 'Contact form',
-      title: 'New',
-      accent: 'message.',
-      body: [
-        details(rows),
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;border-left:6px solid ${RED};background:${PAPER};">
-          <tr><td style="padding:16px 18px;font-family:${BODY};font-size:16px;line-height:1.6;color:${INK};">${escapeHtml(form.message).replace(/\n/g, '<br>')}</td></tr>
-        </table>`,
-        paragraph('Hit reply to answer them directly.'),
-        paragraph("Sorry it didn't work out this time. If anything looks wrong, just reply to this email."),
-      ].join(''),
-    }),
-  };
-}
-
 /** An order the band took offline (in person, by message or by phone) and keeps in Rigly: there's no order page for it here */
 export interface OfflineOrder {
   id: string;
@@ -374,7 +382,7 @@ function offlineOrderBody(order: OfflineOrder) {
   return { number, items: receipt({ id: order.id, items: order.items, total_amount: order.total_amount }, order.payment === 'unpaid' ? ['NOT PAID YET'] : []) };
 }
 
-export function offlineOrderShippedEmail(order: OfflineOrder, trackingNumber: string | null) {
+export function offlineOrderShippedEmail(order: OfflineOrder, trackingNumber: string | null, carrier?: string | null) {
   const { number, items } = offlineOrderBody(order);
   return {
     subject: `Your Tarana order ${number} is on its way`,
@@ -385,7 +393,8 @@ export function offlineOrderShippedEmail(order: OfflineOrder, trackingNumber: st
       accent: 'its way.',
       body: [
         paragraph(`Hi ${escapeHtml(order.customer_name || 'there')}, good news: your Tarana merch has left the building.`),
-        trackingNumber ? callout('India Post tracking number', escapeHtml(trackingNumber)) : '',
+        trackingNumber ? callout(carrier ? `${carrier} tracking number` : 'Tracking number', escapeHtml(trackingNumber)) : '',
+        trackingNumber ? trackButton(carrier) : '',
         items,
         details([['Shipping to', addressHtml({ id: order.id, address_line1: order.address ?? '', city: order.city ?? '', state: order.state ?? '', pincode: order.pincode ?? '' })]]),
         paragraph('Wear it loud, and tag us on Instagram when it arrives. We love seeing it out in the wild.'),
@@ -409,6 +418,34 @@ export function offlineOrderCancelledEmail(order: OfflineOrder, reason: string |
         ),
         reason ? details([['Reason', escapeHtml(reason)]]) : '',
         items,
+        paragraph("Sorry it didn't work out this time. If anything looks wrong, just reply to this email."),
+      ].join(''),
+    }),
+  };
+}
+
+export function contactBandEmail(form: { name: string; email: string; phone?: string; message: string }) {
+  const rows: Array<[string, string]> = [
+    ['Name', escapeHtml(form.name)],
+    ['Email', `<a href="mailto:${escapeHtml(form.email)}" style="color:${INK};">${escapeHtml(form.email)}</a>`],
+  ];
+  if (form.phone) {
+    rows.push(['Phone', `<a href="tel:${escapeHtml(form.phone)}" style="color:${INK};">${escapeHtml(form.phone)}</a>`]);
+  }
+  return {
+    subject: `New message from ${form.name} · taranaband.in`,
+    html: shell({
+      forBand: true,
+      preheader: form.message.slice(0, 120),
+      eyebrow: 'Contact form',
+      title: 'New',
+      accent: 'message.',
+      body: [
+        details(rows),
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;border-left:6px solid ${RED};background:${PAPER};">
+          <tr><td style="padding:16px 18px;font-family:${BODY};font-size:16px;line-height:1.6;color:${INK};">${escapeHtml(form.message).replace(/\n/g, '<br>')}</td></tr>
+        </table>`,
+        paragraph('Hit reply to answer them directly.'),
       ].join(''),
     }),
   };

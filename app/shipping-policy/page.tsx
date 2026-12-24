@@ -37,7 +37,7 @@ export default function ShippingPolicyPage() {
           heading: 'How it ships',
           body: (
             <p>
-              All orders are sent through India Post. Delivery usually takes <strong>5 to 10 working days</strong> after
+              Each order is sent through India Post or Delhivery, and your shipping email tells you which one, with a tracking number. Delivery usually takes <strong>5 to 10 working days</strong> after
               dispatch, depending on your location. Remote areas can take a little longer.
             </p>
           ),
@@ -52,7 +52,7 @@ export default function ShippingPolicyPage() {
               </p>
               <p>
                 If your order hasn&apos;t arrived within 20 working days of dispatch, email us and we&apos;ll track it down
-                with India Post.
+                with the courier.
               </p>
             </>
           ),

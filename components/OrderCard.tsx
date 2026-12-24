@@ -1,10 +1,9 @@
 import type { CustomerOrder } from '@/lib/customerOrders';
 import { orderNumber } from '@/lib/emailTemplates';
+import { CARRIERS_LABEL, knownCarrier, trackingPage } from '@/lib/carriers';
 
 // One order as the customer sees it: a full summary with status, tracking, what's in it, what was paid,
 // contact, where it's going and how. Rendered on the server, so nothing here ships to the browser except the page.
-
-const INDIA_POST_TRACKING = 'https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx';
 
 const rupees = (n: number | string) => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -46,8 +45,10 @@ export default function OrderCard({ order }: { order: CustomerOrder }) {
     order.address_line2,
     [order.city, order.state].filter(Boolean).join(', ') + (order.pincode ? ` – ${order.pincode}` : ''),
   ].filter(Boolean);
-  const carrier = order.carrier || 'India Post';
-  const viaIndiaPost = /india\s*post/i.test(carrier);
+  // Until an order ships, the courier isn't decided: it goes with India Post or Delhivery
+  const carrier = order.carrier || CARRIERS_LABEL;
+  const trackingUrl = trackingPage(order.carrier);
+  const trackingLabel = knownCarrier(order.carrier) || order.carrier || '';
 
   const subtotal = items.reduce((sum, item) => sum + Number(item.product?.price || 0) * (item.quantity || 1), 0);
   const total = Number(order.total_amount);
@@ -103,11 +104,11 @@ export default function OrderCard({ order }: { order: CustomerOrder }) {
 
         {shipped && order.tracking_number && (
           <div className="mt-4 bg-ink text-paper p-4">
-            <p className="gp-mono text-xs uppercase font-bold text-[#FF6A5E]">{carrier} tracking number</p>
+            <p className="gp-mono text-xs uppercase font-bold text-[#FF6A5E]">{order.carrier ? `${order.carrier} tracking number` : 'Tracking number'}</p>
             <p className="gp-display text-2xl mt-1 break-all select-all">{order.tracking_number}</p>
-            {viaIndiaPost && (
-              <a href={INDIA_POST_TRACKING} target="_blank" rel="noopener noreferrer" className="gp-mono text-sm underline mt-2 inline-block">
-                Track on India Post →
+            {trackingUrl && (
+              <a href={trackingUrl} target="_blank" rel="noopener noreferrer" className="gp-mono text-sm underline mt-2 inline-block">
+                Track on {trackingLabel} →
               </a>
             )}
           </div>

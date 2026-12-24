@@ -138,7 +138,7 @@ interface ConfirmedOrder {
 
 type FieldName = keyof CheckoutFormData;
 
-const DEFAULT_DISCLAIMER = 'All merchandise orders are shipped via India Post.';
+const DEFAULT_DISCLAIMER = 'All merchandise orders are shipped via India Post or Delhivery.';
 
 const EMPTY_FORM: CheckoutFormData = {
   fullName: '',

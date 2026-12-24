@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CARRIERS } from '@/lib/carriers';
 import { useRouter } from 'next/navigation';
 import AdminLayout from '@/components/AdminLayout';
 import { supabase } from '@/lib/supabase';
@@ -70,7 +71,7 @@ export default function AdminMerchOrdersPage() {
   // Ship modal state
   const [shipOrderId, setShipOrderId] = useState<string | null>(null);
   const [trackingNumber, setTrackingNumber] = useState('');
-  const [carrier, setCarrier] = useState('');
+  const [carrier, setCarrier] = useState<string>(CARRIERS[0]);
   const [shipping, setShipping] = useState(false);
 
   useEffect(() => {
@@ -277,7 +278,7 @@ export default function AdminMerchOrdersPage() {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => { setShipOrderId(order.id); setTrackingNumber(''); setCarrier(''); }}
+                      onClick={() => { setShipOrderId(order.id); setTrackingNumber(''); setCarrier(CARRIERS[0]); }}
                       className="gp-btn gp-btn-red min-h-[48px] px-5"
                     >
                       Mark as shipped →
@@ -316,13 +317,19 @@ export default function AdminMerchOrdersPage() {
             <p className="text-gray-300 text-sm">
               Optionally add tracking details. The customer will receive a shipping confirmation email.
             </p>
-            <input
-              type="text"
-              value={carrier}
-              onChange={(e) => setCarrier(e.target.value)}
-              placeholder="Carrier (e.g. India Post, Delhivery)"
-              className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded text-white"
-            />
+            <div>
+              <label htmlFor="ship-carrier" className="block text-sm text-gray-300 mb-1">Shipped with</label>
+              <select
+                id="ship-carrier"
+                value={carrier}
+                onChange={(e) => setCarrier(e.target.value)}
+                className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded text-white"
+              >
+                {CARRIERS.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+            </div>
             <input
               type="text"
               value={trackingNumber}
